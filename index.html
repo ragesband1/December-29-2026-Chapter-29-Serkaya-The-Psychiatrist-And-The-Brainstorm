@@ -1,0 +1,1675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Serkaya: The Psychiatrist and the Brainstorm — 3D Action-RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-deep: #03090c;
+      --neon-green: #00f5a0;
+      --neon-cyan: #00d9f5;
+      --neon-violet: #b15cff;
+      --neon-amber: #ffbe3b;
+      --neon-rose: #ff4d8d;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 20%, #072227 0%, #03090c 70%);
+      color: #e6fff8;
+      font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      cursor: crosshair;
+    }
+
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    .rainbow-border {
+      position: relative;
+      border: 1px solid rgba(0, 245, 160, 0.35);
+      box-shadow:
+        0 0 24px rgba(0, 245, 160, 0.16),
+        inset 0 0 18px rgba(0, 217, 245, 0.08);
+    }
+
+    .rainbow-glow-text {
+      background: linear-gradient(90deg, #00f5a0, #00d9f5, #b15cff, #ff4d8d, #ffbe3b, #00f5a0);
+      background-size: 260% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: rainbowShift 6s linear infinite;
+    }
+
+    @keyframes rainbowShift {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 260% 50%; }
+    }
+
+    .glass-panel {
+      background: rgba(5, 18, 23, 0.84);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(0, 245, 160, 0.3);
+      border-radius: 16px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(2, 8, 12, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .btn-neon {
+      background: linear-gradient(135deg, rgba(0, 245, 160, 0.22), rgba(0, 217, 245, 0.22));
+      border: 1px solid rgba(0, 245, 160, 0.65);
+      color: #eafff8;
+      border-radius: 10px;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+      box-shadow: 0 0 12px rgba(0, 245, 160, 0.22);
+    }
+
+    .btn-neon:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 20px rgba(0, 245, 160, 0.45);
+      background: linear-gradient(135deg, rgba(0, 245, 160, 0.35), rgba(177, 92, 255, 0.32));
+    }
+
+    .btn-neon:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(0, 245, 160, 0.35);
+      border-radius: 999px;
+    }
+
+    #toast-banner {
+      position: fixed;
+      top: 84px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #toast-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Sparkler Cursor & Fireworks Overlay Canvas -->
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- Toast Notification -->
+  <div id="toast-banner" class="glass-panel px-5 py-2.5 text-sm font-semibold tracking-wide rainbow-border"></div>
+
+  <!-- Top HUD Bar -->
+  <header id="hud-top" class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+    <!-- Player Stats -->
+    <div class="glass-panel p-3 w-full sm:w-80 pointer-events-auto rainbow-border">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <div>
+          <div class="text-xs uppercase tracking-widest text-emerald-300/80 font-semibold" id="hud-class-label">
+            Brainstorm Psychiatrist
+          </div>
+          <div class="text-base font-bold text-white flex items-center gap-2">
+            <span id="hud-name">Serkaya</span>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200" id="hud-level">Lv. 1</span>
+          </div>
+        </div>
+        <div class="text-right text-xs">
+          <div class="text-cyan-300 font-semibold" id="hud-chapter">Ch. 1: Humility</div>
+          <div class="text-amber-300" id="hud-sp">SP: 1</div>
+        </div>
+      </div>
+
+      <!-- HP Bar -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[11px] text-emerald-200/90 mb-0.5">
+          <span>Vitality (HP)</span>
+          <span id="hud-hp-text">120 / 120</span>
+        </div>
+        <div class="h-2.5 rounded-full bg-slate-900/90 overflow-hidden border border-emerald-500/30">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-200" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- Clarity Bar -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[11px] text-cyan-200/90 mb-0.5">
+          <span>Brainstorm Clarity (MP)</span>
+          <span id="hud-mp-text">100 / 100</span>
+        </div>
+        <div class="h-2.5 rounded-full bg-slate-900/90 overflow-hidden border border-cyan-500/30">
+          <div id="hud-mp-bar" class="h-full bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 transition-all duration-200" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- XP Bar -->
+      <div>
+        <div class="flex justify-between text-[11px] text-fuchsia-200/90 mb-0.5">
+          <span>Comprehension XP</span>
+          <span id="hud-xp-text">0 / 100</span>
+        </div>
+        <div class="h-1.5 rounded-full bg-slate-900/90 overflow-hidden border border-fuchsia-500/30">
+          <div id="hud-xp-bar" class="h-full bg-gradient-to-r from-fuchsia-400 to-amber-300 transition-all duration-200" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Boss / Target Bar -->
+    <div id="boss-hud" class="glass-panel px-4 py-2.5 w-full sm:w-96 pointer-events-auto rainbow-border hidden">
+      <div class="flex items-center justify-between text-xs mb-1">
+        <span id="boss-name" class="font-bold text-rose-300 tracking-wide">Doctor Underwicker</span>
+        <span id="boss-phase" class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200">Phase I</span>
+      </div>
+      <div class="h-3 rounded-full bg-slate-950 overflow-hidden border border-rose-500/40">
+        <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-rose-500 via-fuchsia-500 to-amber-400 transition-all duration-200" style="width:100%"></div>
+      </div>
+      <div id="boss-intent" class="text-[11px] text-amber-200/90 mt-1">Intent: Pride Isolation</div>
+    </div>
+
+    <!-- Right Controls & Radar -->
+    <div class="flex items-start gap-2.5 pointer-events-auto ml-auto">
+      <div class="glass-panel p-2 rainbow-border text-center">
+        <canvas id="radar-canvas" width="96" height="96" class="rounded-full bg-slate-950/90 border border-emerald-400/40 block"></canvas>
+        <div class="text-[10px] text-emerald-300/80 mt-1 font-medium">Clinic Radar</div>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <button onclick="openModal('modal-quests')" class="btn-neon px-3 py-1.5 text-xs font-semibold">Quests</button>
+        <button onclick="openModal('modal-inventory')" class="btn-neon px-3 py-1.5 text-xs font-semibold">Inventory</button>
+        <button onclick="openModal('modal-skills')" class="btn-neon px-3 py-1.5 text-xs font-semibold">Skill Tree</button>
+        <button onclick="openModal('modal-anatomy')" class="btn-neon px-3 py-1.5 text-xs font-semibold">Rig & AI</button>
+        <button onclick="openModal('modal-audio')" class="btn-neon px-3 py-1.5 text-xs font-semibold">Voice & SFX</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bottom Action Bar -->
+  <footer id="hud-bottom" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2 px-3 max-w-full">
+    <div class="glass-panel px-3 py-2 flex flex-wrap items-center justify-center gap-2 rainbow-border">
+      <button id="btn-pulse" onclick="triggerPulse()" class="btn-neon px-3 py-1.5 text-xs font-bold">
+        ⚡ Pulse [J/Click]
+      </button>
+      <button id="btn-beam" onclick="triggerBeam()" class="btn-neon px-3 py-1.5 text-xs font-bold">
+        🌈 Clarity Beam [K]
+      </button>
+      <button id="btn-dodge" onclick="triggerDodge()" class="btn-neon px-3 py-1.5 text-xs font-bold">
+        💨 Humility Dash [Space]
+      </button>
+      <button id="btn-tonic" onclick="useTonic()" class="btn-neon px-3 py-1.5 text-xs font-bold">
+        🧪 Focus Tonic [Q]
+      </button>
+      <button id="btn-interact" onclick="interactNearest()" class="btn-neon px-3 py-1.5 text-xs font-bold">
+        💬 Talk / Fight [E]
+      </button>
+      <button id="btn-camera" onclick="toggleCameraMode()" class="btn-neon px-3 py-1.5 text-xs font-bold">
+        🎥 3rd-Person [V]
+      </button>
+      <button id="btn-combat-mode" onclick="toggleCombatMode()" class="btn-neon px-3 py-1.5 text-xs font-bold">
+        ⚔️ Mode: Action
+      </button>
+      <button onclick="openModal('modal-chapters')" class="btn-neon px-3 py-1.5 text-xs font-bold">
+        📖 Chapters
+      </button>
+    </div>
+  </footer>
+
+  <!-- Interaction Prompt -->
+  <div id="interact-prompt" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-20 glass-panel px-4 py-1.5 text-xs font-semibold text-emerald-200 border border-emerald-400/50 hidden">
+    Press [E] to interact
+  </div>
+
+  <!-- Title / Start Overlay -->
+  <div id="title-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="glass-panel max-w-2xl w-full p-6 sm:p-8 rainbow-border custom-scroll max-h-[92vh] overflow-y-auto">
+      <div class="text-xs uppercase tracking-[0.25em] text-emerald-300 font-semibold mb-1">
+        By Continued Author James Lyndon Arthur • The Rages Band
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-black rainbow-glow-text leading-tight mb-2">
+        Serkaya: The Psychiatrist and the Brainstorm
+      </h1>
+      <p class="text-sm text-emerald-100/85 mb-5">
+        An interactive 3D Action-RPG & Focus-Duel experience where humility, active listening, and logical clarity defeat misunderstanding, pride, and the shifting cycles of Megamorphosis.
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+        <label class="glass-panel p-3 cursor-pointer border border-emerald-400/40 hover:border-emerald-300">
+          <input type="radio" name="classChoice" value="Brainstorm Psychiatrist" checked class="mr-1.5 accent-emerald-400" />
+          <span class="font-bold text-sm text-emerald-200">Brainstorm Psychiatrist</span>
+          <p class="text-[11px] text-slate-300 mt-1">Balanced HP, strong Shockwave Pulse, high listening aura.</p>
+        </label>
+        <label class="glass-panel p-3 cursor-pointer border border-cyan-400/40 hover:border-cyan-300">
+          <input type="radio" name="classChoice" value="Clarity Weaver" class="mr-1.5 accent-cyan-400" />
+          <span class="font-bold text-sm text-cyan-200">Clarity Weaver</span>
+          <p class="text-[11px] text-slate-300 mt-1">Huge Clarity MP pool, amplified Rainbow Clarity Beam.</p>
+        </label>
+        <label class="glass-panel p-3 cursor-pointer border border-fuchsia-400/40 hover:border-fuchsia-300">
+          <input type="radio" name="classChoice" value="Echo Analyst" class="mr-1.5 accent-fuchsia-400" />
+          <span class="font-bold text-sm text-fuchsia-200">Echo Analyst</span>
+          <p class="text-[11px] text-slate-300 mt-1">Rapid cooldowns, bonus XP & photographic memory crits.</p>
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 mb-4">
+        <button onclick="startGame()" class="btn-neon px-6 py-3 text-base font-extrabold tracking-wide">
+          ▶ Enter Brainstorm Clinic
+        </button>
+        <button onclick="openModal('modal-anatomy')" class="btn-neon px-4 py-3 text-sm font-semibold">
+          🦴 Inspect 3D Rig & AI Codex
+        </button>
+      </div>
+
+      <div class="text-xs text-slate-300/90 grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-950/60 p-3 rounded-xl border border-emerald-500/20">
+        <div><strong class="text-emerald-300">WASD / Arrows:</strong> Move</div>
+        <div><strong class="text-cyan-300">Drag Mouse:</strong> Orbit Cam</div>
+        <div><strong class="text-fuchsia-300">J / Click:</strong> Pulse</div>
+        <div><strong class="text-amber-300">E:</strong> Talk / Fight</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dialogue / Turn-Based Duel Modal -->
+  <div id="modal-dialogue" class="modal-backdrop" onclick="handleBackdropClick(event, 'modal-dialogue')">
+    <div class="glass-panel max-w-xl w-full p-6 rainbow-border" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-2">
+        <h3 id="dialogue-speaker" class="text-xl font-bold text-emerald-300">Mafia Lyndon</h3>
+        <button onclick="closeModal('modal-dialogue')" class="text-slate-300 hover:text-white text-sm px-2 py-1">✕</button>
+      </div>
+      <p id="dialogue-text" class="text-sm text-slate-100 leading-relaxed mb-4"></p>
+      <div id="dialogue-actions" class="flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Quests Modal -->
+  <div id="modal-quests" class="modal-backdrop" onclick="handleBackdropClick(event, 'modal-quests')">
+    <div class="glass-panel max-w-xl w-full p-6 rainbow-border custom-scroll max-h-[85vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xl font-bold rainbow-glow-text">Quests & Moral Milestones</h3>
+        <button onclick="closeModal('modal-quests')" class="btn-neon px-2.5 py-1 text-xs">Close</button>
+      </div>
+      <div id="quest-list" class="space-y-3 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Inventory Modal -->
+  <div id="modal-inventory" class="modal-backdrop" onclick="handleBackdropClick(event, 'modal-inventory')">
+    <div class="glass-panel max-w-xl w-full p-6 rainbow-border custom-scroll max-h-[85vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xl font-bold rainbow-glow-text">Inventory & Equipment</h3>
+        <button onclick="closeModal('modal-inventory')" class="btn-neon px-2.5 py-1 text-xs">Close</button>
+      </div>
+      <div id="inventory-list" class="space-y-2.5 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Skill Tree Modal -->
+  <div id="modal-skills" class="modal-backdrop" onclick="handleBackdropClick(event, 'modal-skills')">
+    <div class="glass-panel max-w-xl w-full p-6 rainbow-border custom-scroll max-h-[85vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="text-xl font-bold rainbow-glow-text">Brainstorm Skill Tree</h3>
+          <p class="text-xs text-amber-300" id="skill-sp-label">Available Skill Points: 1</p>
+        </div>
+        <button onclick="closeModal('modal-skills')" class="btn-neon px-2.5 py-1 text-xs">Close</button>
+      </div>
+      <div id="skill-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Rig & AI Anatomy Codex Modal -->
+  <div id="modal-anatomy" class="modal-backdrop" onclick="handleBackdropClick(event, 'modal-anatomy')">
+    <div class="glass-panel max-w-3xl w-full p-6 rainbow-border custom-scroll max-h-[88vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="text-2xl font-bold rainbow-glow-text">3D Character Rig & AI Architecture Codex</h3>
+          <p class="text-xs text-emerald-200/80">Technical breakdown of the articulated humanoid rigs used by Serkaya, Mafia Lyndon, Dolphy, Dr. Underwicker, and Megamorphosis.</p>
+        </div>
+        <button onclick="closeModal('modal-anatomy')" class="btn-neon px-3 py-1 text-xs">Close</button>
+      </div>
+      <div id="anatomy-content" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed"></div>
+    </div>
+  </div>
+
+  <!-- Audio & Voice Modal -->
+  <div id="modal-audio" class="modal-backdrop" onclick="handleBackdropClick(event, 'modal-audio')">
+    <div class="glass-panel max-w-lg w-full p-6 rainbow-border" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xl font-bold rainbow-glow-text">AI Voice, SFX & Ambient Synth</h3>
+        <button onclick="closeModal('modal-audio')" class="btn-neon px-2.5 py-1 text-xs">Close</button>
+      </div>
+      <div class="space-y-4 text-sm">
+        <div class="flex items-center justify-between">
+          <span>Ambient Ocean-Green Synth</span>
+          <button onclick="toggleMusic()" id="btn-music-toggle" class="btn-neon px-3 py-1 text-xs font-semibold">Enabled</button>
+        </div>
+        <div class="flex items-center justify-between">
+          <span>AI Multi-Persona Narration</span>
+          <button onclick="toggleVoice()" id="btn-voice-toggle" class="btn-neon px-3 py-1 text-xs font-semibold">Enabled</button>
+        </div>
+        <div>
+          <label class="block text-xs text-emerald-200 mb-1">Voice Persona Preset</label>
+          <select id="voice-persona" class="w-full bg-slate-900 border border-emerald-400/40 rounded-lg px-3 py-2 text-xs text-white">
+            <option value="mixed">Mixed Asian Clarity + Dr. Doom Resonance</option>
+            <option value="doom">Dr. Doom Resonant (Deep, Authoritative)</option>
+            <option value="asian">Asian High-Clarity (Crisp, Calm)</option>
+          </select>
+        </div>
+        <button onclick="speakLine('Serkaya speaks: Humility and clarity conquer the cycles of misunderstanding.', 'mixed')" class="btn-neon w-full py-2 text-xs font-bold">
+          🔊 Test AI Voice Synthesis
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chapters Modal -->
+  <div id="modal-chapters" class="modal-backdrop" onclick="handleBackdropClick(event, 'modal-chapters')">
+    <div class="glass-panel max-w-2xl w-full p-6 rainbow-border custom-scroll max-h-[85vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-xl font-bold rainbow-glow-text">5-Chapter Story & Moral Legacy</h3>
+        <button onclick="closeModal('modal-chapters')" class="btn-neon px-2.5 py-1 text-xs">Close</button>
+      </div>
+      <div id="chapter-list" class="space-y-3 text-xs leading-relaxed"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. STORY DATA, RIG CODEX, QUESTS, INVENTORY & SKILLS
+    // =========================================================================
+    const CHAPTERS = [
+      {
+        id: 1,
+        title: "Ch. 1: Introduction of Mafia Lyndon to Serkaya",
+        summary: "Serkaya apologizes for envying Mafia Lyndon's suit and fame. Lyndon teaches humility, listening, and becoming a Brainstorm national hero.",
+        focusX: -14, focusZ: -8
+      },
+      {
+        id: 2,
+        title: "Ch. 2: Patient Dolphy & Comprehension",
+        summary: "In the Brainstorm Clinic, Dolphy learns story-making, photographic memory questions, dictionaries, and mature focus.",
+        focusX: 14, focusZ: -8
+      },
+      {
+        id: 3,
+        title: "Ch. 3: Confrontation with Doctor Underwicker",
+        summary: "Doctor Underwicker attempts to isolate understanding with pride. Serkaya's logical brainstorm overcomes anti-understanding.",
+        focusX: 0, focusZ: -18
+      },
+      {
+        id: 4,
+        title: "Ch. 4: Battle vs. Megamorphosis",
+        summary: "Megamorphosis shifts between comprehension and treachery. Serkaya reads the cycle and anchors truth.",
+        focusX: 0, focusZ: 18
+      },
+      {
+        id: 5,
+        title: "Ch. 5: Moral Legacy & Non-Existential Defeat",
+        summary: "Humility builds the future while pride-driven misunderstanding collapses. Ethics and conscience prevail.",
+        focusX: 0, focusZ: 0
+      }
+    ];
+
+    const RIG_ANATOMY = [
+      {
+        part: "Head, Cranium & Facial Rig",
+        bones: "Head, Jaw, LeftEye, RightEye • 52 Blendshapes • SSS",
+        desc: "Dedicated jaw hinge for speech/lip-sync, ocular tracking toward dialogue targets, 52-shape expression blending, and subsurface scattering (SSS) simulation across nose/ears."
+      },
+      {
+        part: "1. Neck & Clavicles",
+        bones: "Neck, LeftShoulder, RightShoulder • Auto-Lift",
+        desc: "Clavicle Auto-Lift raises the shoulder girdle naturally whenever arms elevate during Brainstorm Pulses or Clarity Beams."
+      },
+      {
+        part: "2. Thorax, Ribcage & Abdomen",
+        bones: "Chest, UpperChest, Spine • 3-Segment Bend/Twist",
+        desc: "Splits breathing idle expansion and combat lean across three spine segments so torso motion stays fluid and grounded."
+      },
+      {
+        part: "3. Pelvis / Hips",
+        bones: "Hips • Root & Center of Mass",
+        desc: "Primary humanoid root bone anchoring Center of Mass, Root Motion displacement, and dodge-roll stabilization."
+      },
+      {
+        part: "4. Arms + Twist Bones",
+        bones: "UpperArm, LowerArm + UpperArmTwist, ForearmTwist",
+        desc: "Distributed twist bones prevent 'candy-wrapper' mesh collapse when wrists rotate or cast wide shockwaves."
+      },
+      {
+        part: "5. Hands & 15 Phalanges",
+        bones: "Hand + 3 Phalanges × 5 Digits",
+        desc: "Articulated finger chains for lexicon tome gestures, clinic door interactions, and precision focus channeling."
+      },
+      {
+        part: "6. Thighs, Knees & Shins",
+        bones: "UpperLeg, LowerLeg + Knee Pole Vectors",
+        desc: "Pole vectors and hinge limits prevent knee inversion during sprints, dashes, and ragdoll/knockback reactions."
+      },
+      {
+        part: "7. Ankles, Feet & Toes",
+        bones: "Foot, Toes • Foot IK Ground Raycast",
+        desc: "Ground raycasting aligns feet to terrain height and triggers surface-specific footsteps SFX across stone and courtyard turf."
+      }
+    ];
+
+    const state = {
+      started: false,
+      className: "Brainstorm Psychiatrist",
+      level: 1,
+      xp: 0,
+      xpToNext: 100,
+      sp: 1,
+      hp: 120,
+      maxHp: 120,
+      mp: 100,
+      maxMp: 100,
+      chapter: 1,
+      cameraMode: "third", // 'third' | 'first'
+      combatMode: "action", // 'action' | 'turn'
+      yaw: 0,
+      pitch: 0.36,
+      isDragging: false,
+      lastMouseX: 0,
+      lastMouseY: 0,
+      keys: {},
+      pulseCooldown: 0,
+      beamCooldown: 0,
+      dodgeCooldown: 0,
+      dodgeTimer: 0,
+      invulnTimer: 0,
+      turnBusy: false,
+      skills: {
+        comprehension: 1,
+        humilityAegis: 0,
+        resonanceBurst: 0,
+        memoryLock: 0
+      },
+      quests: [
+        { id: "lyndon", title: "Humility of Mafia Lyndon", desc: "Speak with Mafia Lyndon to embrace humility and listening.", done: false, rewardXp: 60 },
+        { id: "dolphy", title: "Dolphy's Lexicon Focus", desc: "Guide Patient Dolphy in photographic memory & dictionaries.", done: false, rewardXp: 80 },
+        { id: "underwicker", title: "Defeat Doctor Underwicker", desc: "Overcome pride-based anti-understanding in the north arena.", done: false, rewardXp: 140 },
+        { id: "megamorphosis", title: "Break Megamorphosis's Cycle", desc: "Defeat Megamorphosis in the south sanctum to complete the legacy.", done: false, rewardXp: 220 }
+      ],
+      inventory: [
+        { id: "tonic", name: "Focus Tonic", type: "consumable", qty: 3, desc: "Restores +55 HP and +45 Clarity MP." },
+        { id: "lens", name: "Clarity Lenses", type: "equip", equipped: true, desc: "+18% Brainstorm Pulse & Beam damage." },
+        { id: "coat", name: "Humility Coat", type: "equip", equipped: true, desc: "+25 Max HP & reduced enemy pride damage." },
+        { id: "tome", name: "Lexicon Tome", type: "equip", equipped: false, desc: "+25 Max MP & faster Clarity regeneration." }
+      ],
+      enemies: []
+    };
+
+    // =========================================================================
+    // 2. PROCEDURAL WEB AUDIO SYNTH & MULTI-PERSONA SPEECH
+    // =========================================================================
+    const audioCtxState = {
+      ctx: null,
+      musicEnabled: true,
+      voiceEnabled: true,
+      musicTimer: null
+    };
+
+    function ensureAudio() {
+      if (!audioCtxState.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) audioCtxState.ctx = new AudioCtx();
+      }
+      if (audioCtxState.ctx && audioCtxState.ctx.state === "suspended") {
+        audioCtxState.ctx.resume().catch(() => {});
+      }
+      return audioCtxState.ctx;
+    }
+
+    function playSfx(type = "pulse") {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        if (type === "pulse") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(760, now + 0.16);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        } else if (type === "beam") {
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(1180, now + 0.35);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+          osc.start(now);
+          osc.stop(now + 0.43);
+        } else if (type === "step") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(110 + Math.random() * 25, now);
+          gain.gain.setValueAtTime(0.035, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          osc.start(now);
+          osc.stop(now + 0.07);
+        } else if (type === "hit") {
+          osc.type = "square";
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.exponentialRampToValueAtTime(55, now + 0.18);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.start(now);
+          osc.stop(now + 0.21);
+        } else if (type === "firework") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(1420, now + 0.22);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        }
+      } catch (_) {}
+    }
+
+    function startAmbientMusic() {
+      if (audioCtxState.musicTimer) clearInterval(audioCtxState.musicTimer);
+      const notes = [146.83, 174.61, 220.0, 261.63, 293.66, 220.0];
+      let idx = 0;
+      audioCtxState.musicTimer = setInterval(() => {
+        if (!audioCtxState.musicEnabled || !state.started) return;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(notes[idx % notes.length], now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.032, now + 0.4);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 1.85);
+          idx++;
+        } catch (_) {}
+      }, 1600);
+    }
+
+    function speakLine(text, role = "mixed") {
+      if (!audioCtxState.voiceEnabled || !("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        const persona = document.getElementById("voice-persona")?.value || role;
+        const voices = window.speechSynthesis.getVoices();
+
+        if (persona === "doom" || role === "enemy") {
+          utter.pitch = 0.55;
+          utter.rate = 0.86;
+          const deep = voices.find(v => /daniel|male|uk|en-gb/i.test(v.name));
+          if (deep) utter.voice = deep;
+        } else if (persona === "asian" || role === "npc") {
+          utter.pitch = 1.18;
+          utter.rate = 1.02;
+          const asian = voices.find(v => /asia|japan|korean|chinese|filipino|google/i.test(v.name));
+          if (asian) utter.voice = asian;
+        } else {
+          utter.pitch = 0.92;
+          utter.rate = 0.96;
+        }
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
+    function toggleMusic() {
+      audioCtxState.musicEnabled = !audioCtxState.musicEnabled;
+      document.getElementById("btn-music-toggle").textContent = audioCtxState.musicEnabled ? "Enabled" : "Muted";
+    }
+
+    function toggleVoice() {
+      audioCtxState.voiceEnabled = !audioCtxState.voiceEnabled;
+      document.getElementById("btn-voice-toggle").textContent = audioCtxState.voiceEnabled ? "Enabled" : "Muted";
+    }
+
+    // =========================================================================
+    // 3. SPARKLER CURSOR TRAIL & CLICK-OUTSIDE FIREWORKS BURST
+    // =========================================================================
+    const fxCanvas = document.getElementById("fx-canvas");
+    const fxCtx = fxCanvas.getContext("2d");
+    const particles = [];
+
+    function resizeFx() {
+      fxCanvas.width = window.innerWidth;
+      fxCanvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeFx);
+    resizeFx();
+
+    function spawnSparks(x, y, count = 8, rainbow = false) {
+      const palette = ["#00f5a0", "#00d9f5", "#b15cff", "#ff4d8d", "#ffbe3b"];
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1.2 + Math.random() * 4.5;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.8,
+          life: 1,
+          decay: 0.02 + Math.random() * 0.025,
+          size: 2 + Math.random() * 3,
+          color: rainbow ? palette[i % palette.length] : palette[Math.floor(Math.random() * 3)]
+        });
+      }
+    }
+
+    window.addEventListener("pointermove", (e) => {
+      if (Math.random() < 0.55) spawnSparks(e.clientX, e.clientY, 2, true);
+    });
+
+    function handleBackdropClick(e, modalId) {
+      if (e.target.id === modalId) {
+        spawnSparks(e.clientX, e.clientY, 34, true);
+        playSfx("firework");
+        closeModal(modalId);
+      }
+    }
+
+    function updateFx() {
+      fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.08;
+        p.life -= p.decay;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        fxCtx.globalAlpha = Math.max(0, p.life);
+        fxCtx.fillStyle = p.color;
+        fxCtx.beginPath();
+        fxCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+      fxCtx.globalAlpha = 1;
+      requestAnimationFrame(updateFx);
+    }
+    updateFx();
+
+    // =========================================================================
+    // 4. THREE.JS 3D WORLD & ARTICULATED HUMANOID RIGS
+    // =========================================================================
+    let scene, camera, renderer, playerRig, npcs = [], orbs = [], shockwaves = [];
+    const clock = new THREE.Clock();
+
+    function createHumanoidRig(options = {}) {
+      const {
+        suitColor = 0x0b3b36,
+        accentColor = 0x00f5a0,
+        skinColor = 0xe8b89a,
+        scale = 1,
+        hasHat = false,
+        auraColor = null
+      } = options;
+
+      const root = new THREE.Group();
+      root.scale.setScalar(scale);
+
+      const matSuit = new THREE.MeshStandardMaterial({ color: suitColor, roughness: 0.4, metalness: 0.25 });
+      const matAccent = new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.35, roughness: 0.25 });
+      const matSkin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.65, metalness: 0.05 });
+
+      // Pelvis / Hips (Root & Center of Mass)
+      const hips = new THREE.Group();
+      hips.position.y = 1.05;
+      root.add(hips);
+
+      const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.32), matSuit);
+      hips.add(pelvisMesh);
+
+      // 3-Segment Spine / Thorax / Chest
+      const spine = new THREE.Group();
+      spine.position.y = 0.14;
+      hips.add(spine);
+      const spineMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.28), matSuit);
+      spineMesh.position.y = 0.13;
+      spine.add(spineMesh);
+
+      const chest = new THREE.Group();
+      chest.position.y = 0.26;
+      spine.add(chest);
+      const chestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.38, 0.34), matSuit);
+      chestMesh.position.y = 0.19;
+      chest.add(chestMesh);
+
+      // Neck & Head + Jaw + Eyes
+      const neck = new THREE.Group();
+      neck.position.y = 0.4;
+      chest.add(neck);
+      const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.14, 10), matSkin);
+      neckMesh.position.y = 0.07;
+      neck.add(neckMesh);
+
+      const head = new THREE.Group();
+      head.position.y = 0.14;
+      neck.add(head);
+      const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), matSkin);
+      cranium.position.y = 0.22;
+      head.add(cranium);
+
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.2), matSkin);
+      jaw.position.set(0, 0.07, 0.06);
+      head.add(jaw);
+
+      const eyeGeo = new THREE.SphereGeometry(0.038, 8, 8);
+      const leftEye = new THREE.Mesh(eyeGeo, matAccent);
+      leftEye.position.set(-0.08, 0.24, 0.21);
+      const rightEye = new THREE.Mesh(eyeGeo, matAccent);
+      rightEye.position.set(0.08, 0.24, 0.21);
+      head.add(leftEye, rightEye);
+
+      if (hasHat) {
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 16), matSuit);
+        brim.position.y = 0.42;
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.22, 16), matSuit);
+        crown.position.y = 0.53;
+        head.add(brim, crown);
+      }
+
+      // Arms + Twist Bones + Hands
+      function buildArm(side) {
+        const dir = side === "L" ? -1 : 1;
+        const clavicle = new THREE.Group();
+        clavicle.position.set(dir * 0.34, 0.33, 0);
+        chest.add(clavicle);
+
+        const upperArm = new THREE.Group();
+        clavicle.add(upperArm);
+        const upperMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.42, 10), matSuit);
+        upperMesh.position.y = -0.21;
+        upperArm.add(upperMesh);
+
+        const foreArm = new THREE.Group();
+        foreArm.position.y = -0.44;
+        upperArm.add(foreArm);
+        const foreMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.055, 0.38, 10), matSkin);
+        foreMesh.position.y = -0.19;
+        foreArm.add(foreMesh);
+
+        const hand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.11), matAccent);
+        hand.position.y = -0.42;
+        foreArm.add(hand);
+
+        return { clavicle, upperArm, foreArm, hand };
+      }
+
+      const armL = buildArm("L");
+      const armR = buildArm("R");
+
+      // Legs + Knees + Feet
+      function buildLeg(side) {
+        const dir = side === "L" ? -1 : 1;
+        const thigh = new THREE.Group();
+        thigh.position.set(dir * 0.15, -0.08, 0);
+        hips.add(thigh);
+        const thighMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.48, 10), matSuit);
+        thighMesh.position.y = -0.24;
+        thigh.add(thighMesh);
+
+        const shin = new THREE.Group();
+        shin.position.y = -0.5;
+        thigh.add(shin);
+        const shinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.46, 10), matSuit);
+        shinMesh.position.y = -0.23;
+        shin.add(shinMesh);
+
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.28), matAccent);
+        foot.position.set(0, -0.48, 0.06);
+        shin.add(foot);
+
+        return { thigh, shin, foot };
+      }
+
+      const legL = buildLeg("L");
+      const legR = buildLeg("R");
+
+      if (auraColor) {
+        const aura = new THREE.Mesh(
+          new THREE.RingGeometry(0.55, 0.72, 24),
+          new THREE.MeshBasicMaterial({ color: auraColor, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+        );
+        aura.rotation.x = -Math.PI / 2;
+        aura.position.y = 0.04;
+        root.add(aura);
+      }
+
+      return { root, hips, spine, chest, neck, head, jaw, armL, armR, legL, legR, phase: Math.random() * 6 };
+    }
+
+    function animateRig(rig, time, speed, attackBoost = 0) {
+      rig.phase += (0.04 + speed * 0.16);
+      const breathe = Math.sin(time * 2.4 + rig.phase) * 0.04;
+      rig.spine.rotation.x = breathe;
+      rig.chest.rotation.x = breathe * 0.8;
+      rig.head.rotation.y = Math.sin(time * 1.1 + rig.phase) * 0.12;
+      rig.jaw.position.y = 0.07 + Math.max(0, Math.sin(time * 8) * 0.025) * (attackBoost > 0 ? 1 : 0.15);
+
+      const stride = Math.sin(rig.phase * 2.2) * Math.min(1, speed) * 0.65;
+      rig.legL.thigh.rotation.x = stride;
+      rig.legR.thigh.rotation.x = -stride;
+      rig.legL.shin.rotation.x = -Math.max(0, -stride) * 0.9;
+      rig.legR.shin.rotation.x = -Math.max(0, stride) * 0.9;
+
+      // Clavicle Auto-Lift & Arm Twist
+      const lift = -0.35 - attackBoost * 1.1;
+      rig.armL.clavicle.rotation.z = 0.15 + attackBoost * 0.35;
+      rig.armR.clavicle.rotation.z = -0.15 - attackBoost * 0.35;
+      rig.armL.upperArm.rotation.x = lift - stride * 0.6;
+      rig.armR.upperArm.rotation.x = lift + stride * 0.6;
+      rig.armL.foreArm.rotation.y = attackBoost * 0.7;
+      rig.armR.foreArm.rotation.y = -attackBoost * 0.7;
+    }
+
+    function initThreeWorld() {
+      const canvas = document.getElementById("game-canvas");
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x041418, 0.017);
+
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 180);
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      // Lighting
+      const hemi = new THREE.HemisphereLight(0x66ffcf, 0x0b1f2a, 0.95);
+      scene.add(hemi);
+      const dirLight = new THREE.DirectionalLight(0x00f5a0, 1.15);
+      dirLight.position.set(18, 28, 14);
+      scene.add(dirLight);
+      const rimLight = new THREE.PointLight(0xb15cff, 1.4, 65);
+      rimLight.position.set(-14, 10, -16);
+      scene.add(rimLight);
+
+      // Arena Ground & Neon Grid
+      const ground = new THREE.Mesh(
+        new THREE.CircleGeometry(42, 48),
+        new THREE.MeshStandardMaterial({ color: 0x071d22, roughness: 0.75, metalness: 0.2 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+
+      const grid = new THREE.GridHelper(78, 36, 0x00f5a0, 0x0c3d47);
+      grid.position.y = 0.02;
+      scene.add(grid);
+
+      // Memory Pillars around Clinic Courtyard
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const pillar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.65, 0.85, 6.5, 8),
+          new THREE.MeshStandardMaterial({
+            color: 0x0d2d36,
+            emissive: i % 2 === 0 ? 0x00d9f5 : 0x00f5a0,
+            emissiveIntensity: 0.22,
+            roughness: 0.35
+          })
+        );
+        pillar.position.set(Math.cos(ang) * 28, 3.25, Math.sin(ang) * 28);
+        scene.add(pillar);
+      }
+
+      // Floating Comprehension Orbs
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const orb = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.42, 0),
+          new THREE.MeshStandardMaterial({ color: 0x00f5a0, emissive: 0x00f5a0, emissiveIntensity: 0.7 })
+        );
+        orb.position.set(Math.cos(ang) * 16, 1.5, Math.sin(ang) * 16);
+        orb.userData = { baseY: 1.5, phase: i, collected: false };
+        scene.add(orb);
+        orbs.push(orb);
+      }
+
+      // Player Character: Serkaya
+      playerRig = createHumanoidRig({
+        suitColor: 0x0c4a43,
+        accentColor: 0x00f5a0,
+        skinColor: 0xe6b696,
+        scale: 1.05,
+        auraColor: 0x00f5a0
+      });
+      playerRig.root.position.set(0, 0, 6);
+      scene.add(playerRig.root);
+
+      // NPC 1: Mafia Lyndon
+      const lyndonRig = createHumanoidRig({
+        suitColor: 0x1b1530,
+        accentColor: 0xffbe3b,
+        skinColor: 0xd9a684,
+        scale: 1.08,
+        hasHat: true,
+        auraColor: 0xffbe3b
+      });
+      lyndonRig.root.position.set(-12, 0, -4);
+      scene.add(lyndonRig.root);
+      npcs.push({ id: "lyndon", name: "Mafia Lyndon", rig: lyndonRig, x: -12, z: -4 });
+
+      // NPC 2: Patient Dolphy
+      const dolphyRig = createHumanoidRig({
+        suitColor: 0x123b54,
+        accentColor: 0x00d9f5,
+        skinColor: 0xf0c4a8,
+        scale: 0.98,
+        auraColor: 0x00d9f5
+      });
+      dolphyRig.root.position.set(12, 0, -4);
+      scene.add(dolphyRig.root);
+      npcs.push({ id: "dolphy", name: "Patient Dolphy", rig: dolphyRig, x: 12, z: -4 });
+
+      // Boss 1: Doctor Underwicker
+      const underwickerRig = createHumanoidRig({
+        suitColor: 0x3b0f26,
+        accentColor: 0xff4d8d,
+        skinColor: 0xc29b9b,
+        scale: 1.22,
+        auraColor: 0xff4d8d
+      });
+      underwickerRig.root.position.set(0, 0, -18);
+      scene.add(underwickerRig.root);
+      state.enemies.push({
+        id: "underwicker",
+        name: "Doctor Underwicker",
+        phaseLabel: "Phase I: Pride Isolation",
+        intent: "Eliminating Understanding",
+        rig: underwickerRig,
+        hp: 220,
+        maxHp: 220,
+        atk: 16,
+        alive: true,
+        attackTimer: 3.2
+      });
+
+      // Boss 2: Megamorphosis
+      const megaRig = createHumanoidRig({
+        suitColor: 0x2a1047,
+        accentColor: 0xb15cff,
+        skinColor: 0xa688c9,
+        scale: 1.38,
+        auraColor: 0xb15cff
+      });
+      megaRig.root.position.set(0, 0, 18);
+      scene.add(megaRig.root);
+      state.enemies.push({
+        id: "megamorphosis",
+        name: "Megamorphosis",
+        phaseLabel: "Phase II: Cycle Shift",
+        intent: "Comprehension-to-Treachery Loop",
+        rig: megaRig,
+        hp: 340,
+        maxHp: 340,
+        atk: 22,
+        alive: true,
+        attackTimer: 4.0
+      });
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 5. GAMEPLAY, COMBAT, QUESTS & UI RENDERING
+    // =========================================================================
+    function showToast(msg) {
+      const el = document.getElementById("toast-banner");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.add("open");
+      renderModals();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function startGame() {
+      const chosen = document.querySelector('input[name="classChoice"]:checked');
+      if (chosen) state.className = chosen.value;
+      if (state.className === "Clarity Weaver") {
+        state.maxMp = 140;
+        state.mp = 140;
+      } else if (state.className === "Echo Analyst") {
+        state.xpToNext = 85;
+      }
+      state.started = true;
+      document.getElementById("title-overlay").style.display = "none";
+      ensureAudio();
+      startAmbientMusic();
+      spawnSparks(window.innerWidth / 2, window.innerHeight / 2, 42, true);
+      playSfx("firework");
+      showToast(`Welcome, ${state.className} Serkaya!`);
+      speakLine("Chapter 1: Mafia Lyndon greets Serkaya. Humility and listening awaken the Brainstorm.", "mixed");
+      updateHud();
+    }
+
+    function getEquippedBonus() {
+      let dmgMult = 1 + state.skills.comprehension * 0.1;
+      let extraHp = state.skills.humilityAegis * 20;
+      let extraMp = state.skills.memoryLock * 20;
+      state.inventory.forEach(item => {
+        if (item.equipped && item.id === "lens") dmgMult += 0.18;
+        if (item.equipped && item.id === "coat") extraHp += 25;
+        if (item.equipped && item.id === "tome") extraMp += 25;
+      });
+      return { dmgMult, extraHp, extraMp };
+    }
+
+    function spawnShockwave(pos, color, maxRadius = 7.5) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.4, 0.9, 32),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, 0.15, pos.z);
+      scene.add(ring);
+      shockwaves.push({ mesh: ring, radius: 1, maxRadius, life: 1 });
+    }
+
+    function nearestEnemy(maxDist = 14) {
+      let best = null;
+      let bestD = maxDist;
+      for (const e of state.enemies) {
+        if (!e.alive) continue;
+        const d = e.rig.root.position.distanceTo(playerRig.root.position);
+        if (d < bestD) { best = e; bestD = d; }
+      }
+      return best;
+    }
+
+    function damageEnemy(enemy, dmg, label) {
+      enemy.hp = Math.max(0, enemy.hp - dmg);
+      showToast(`${label} hit ${enemy.name} for ${Math.round(dmg)}!`);
+      if (enemy.hp <= 0) {
+        enemy.alive = false;
+        enemy.rig.root.visible = false;
+        spawnShockwave(enemy.rig.root.position, 0x00f5a0, 12);
+        const qId = enemy.id === "underwicker" ? "underwicker" : "megamorphosis";
+        completeQuest(qId);
+        gainXp(enemy.id === "megamorphosis" ? 220 : 140);
+        speakLine(`${enemy.name} dissolves into non-existence. Understanding and humility prevail.`, "mixed");
+      }
+    }
+
+    function triggerPulse() {
+      if (!state.started || state.pulseCooldown > 0) return;
+      if (state.combatMode === "turn") {
+        performTurnAction("pulse");
+        return;
+      }
+      state.pulseCooldown = 0.7;
+      playerRig._attackBoost = 1;
+      playSfx("pulse");
+      spawnShockwave(playerRig.root.position, 0x00f5a0, 8.5);
+      const { dmgMult } = getEquippedBonus();
+      const target = nearestEnemy(10);
+      if (target) damageEnemy(target, 28 * dmgMult, "Brainstorm Pulse");
+    }
+
+    function triggerBeam() {
+      if (!state.started || state.beamCooldown > 0 || state.mp < 22) return;
+      if (state.combatMode === "turn") {
+        performTurnAction("beam");
+        return;
+      }
+      state.mp -= 22;
+      state.beamCooldown = 1.6;
+      playerRig._attackBoost = 1.25;
+      playSfx("beam");
+      spawnShockwave(playerRig.root.position, 0xb15cff, 12);
+      const { dmgMult } = getEquippedBonus();
+      const burstBonus = 1 + state.skills.resonanceBurst * 0.22;
+      const target = nearestEnemy(16);
+      if (target) damageEnemy(target, 54 * dmgMult * burstBonus, "Rainbow Clarity Beam");
+    }
+
+    function triggerDodge() {
+      if (!state.started || state.dodgeCooldown > 0) return;
+      state.dodgeCooldown = 1.1;
+      state.dodgeTimer = 0.25;
+      state.invulnTimer = 0.45;
+      playSfx("pulse");
+      showToast("Humility Dash!");
+    }
+
+    function useTonic() {
+      const tonic = state.inventory.find(i => i.id === "tonic");
+      if (!tonic || tonic.qty <= 0) {
+        showToast("No Focus Tonics left!");
+        return;
+      }
+      tonic.qty--;
+      state.hp = Math.min(state.maxHp, state.hp + 55);
+      state.mp = Math.min(state.maxMp, state.mp + 45);
+      playSfx("firework");
+      showToast("Focus Tonic restored HP & Clarity!");
+      updateHud();
+    }
+
+    function performTurnAction(kind) {
+      if (state.turnBusy) return;
+      const target = nearestEnemy(22);
+      if (!target) {
+        showToast("Move closer to Doctor Underwicker or Megamorphosis for a Focus Duel.");
+        return;
+      }
+      state.turnBusy = true;
+      if (kind === "pulse") {
+        triggerPulseActionDirect(target, 34);
+      } else {
+        if (state.mp < 20) {
+          showToast("Not enough Clarity MP!");
+          state.turnBusy = false;
+          return;
+        }
+        state.mp -= 20;
+        triggerPulseActionDirect(target, 62);
+      }
+      setTimeout(() => {
+        if (target.alive) {
+          const dmg = Math.max(5, target.atk - state.skills.humilityAegis * 3);
+          state.hp = Math.max(0, state.hp - dmg);
+          playSfx("hit");
+          showToast(`${target.name} strikes with pride for ${dmg}!`);
+          if (state.hp <= 0) {
+            state.hp = state.maxHp;
+            playerRig.root.position.set(0, 0, 6);
+            showToast("Mafia Lyndon & Serkaya's humility revived you at the clinic!");
+          }
+        }
+        state.turnBusy = false;
+        updateHud();
+      }, 650);
+    }
+
+    function triggerPulseActionDirect(target, baseDmg) {
+      const { dmgMult } = getEquippedBonus();
+      playerRig._attackBoost = 1.2;
+      playSfx("beam");
+      spawnShockwave(target.rig.root.position, 0x00d9f5, 6);
+      damageEnemy(target, baseDmg * dmgMult, "Turn Duel Focus");
+      updateHud();
+    }
+
+    function toggleCameraMode() {
+      state.cameraMode = state.cameraMode === "third" ? "first" : "third";
+      document.getElementById("btn-camera").textContent =
+        state.cameraMode === "third" ? "🎥 3rd-Person [V]" : "👁️ 1st-Person [V]";
+      showToast(`Camera: ${state.cameraMode === "third" ? "Third-Person" : "First-Person"}`);
+    }
+
+    function toggleCombatMode() {
+      state.combatMode = state.combatMode === "action" ? "turn" : "action";
+      document.getElementById("btn-combat-mode").textContent =
+        state.combatMode === "action" ? "⚔️ Mode: Action" : "♟️ Mode: Focus Duel";
+      showToast(`Combat Mode: ${state.combatMode === "action" ? "Action" : "Turn-Based Focus Duel"}`);
+    }
+
+    function interactNearest() {
+      for (const npc of npcs) {
+        const d = Math.hypot(npc.x - playerRig.root.position.x, npc.z - playerRig.root.position.z);
+        if (d < 5.2) {
+          openDialogueForNpc(npc.id);
+          return;
+        }
+      }
+      const enemy = nearestEnemy(8.5);
+      if (enemy) {
+        openModal("modal-dialogue");
+        document.getElementById("dialogue-speaker").textContent = enemy.name;
+        document.getElementById("dialogue-text").textContent =
+          enemy.id === "underwicker"
+            ? "Doctor Underwicker: 'I isolate understanding with pride! You cannot comprehend my logic!'"
+            : "Megamorphosis: 'I shift from comprehension to treachery! Your mind will collapse in my cycle!'";
+        document.getElementById("dialogue-actions").innerHTML = `
+          <button onclick="closeModal('modal-dialogue'); triggerPulse();" class="btn-neon px-4 py-2 text-xs font-bold">⚡ Strike with Brainstorm Pulse</button>
+          <button onclick="closeModal('modal-dialogue'); triggerBeam();" class="btn-neon px-4 py-2 text-xs font-bold">🌈 Cast Clarity Beam</button>
+        `;
+        speakLine(document.getElementById("dialogue-text").textContent, "enemy");
+      } else {
+        showToast("No NPC or boss nearby. Walk toward Mafia Lyndon, Dolphy, Underwicker, or Megamorphosis.");
+      }
+    }
+
+    function openDialogueForNpc(id) {
+      openModal("modal-dialogue");
+      const speaker = document.getElementById("dialogue-speaker");
+      const text = document.getElementById("dialogue-text");
+      const actions = document.getElementById("dialogue-actions");
+
+      if (id === "lyndon") {
+        speaker.textContent = "Mafia Lyndon";
+        text.textContent = "Forgive my past envy, Serkaya. Humility, active listening, and saving minds from misunderstanding make you a true Brainstorm hero.";
+        actions.innerHTML = `<button onclick="completeQuest('lyndon'); closeModal('modal-dialogue');" class="btn-neon px-4 py-2 text-xs font-bold">Accept Humility Quest (+60 XP)</button>`;
+        speakLine(text.textContent, "npc");
+      } else {
+        speaker.textContent = "Patient Dolphy";
+        text.textContent = "Serkaya, how do I comprehend readers and conversations? Make stories, ask memory questions, and check dictionaries for unconventional words!";
+        actions.innerHTML = `<button onclick="completeQuest('dolphy'); closeModal('modal-dialogue');" class="btn-neon px-4 py-2 text-xs font-bold">Complete Lexicon Training (+80 XP)</button>`;
+        speakLine(text.textContent, "npc");
+      }
+    }
+
+    function completeQuest(id) {
+      const q = state.quests.find(x => x.id === id);
+      if (!q || q.done) return;
+      q.done = true;
+      gainXp(q.rewardXp);
+      spawnSparks(window.innerWidth / 2, window.innerHeight / 2, 28, true);
+      playSfx("firework");
+      showToast(`Quest Complete: ${q.title}!`);
+    }
+
+    function gainXp(amount) {
+      state.xp += amount;
+      while (state.xp >= state.xpToNext) {
+        state.xp -= state.xpToNext;
+        state.level++;
+        state.sp++;
+        state.xpToNext = Math.round(state.xpToNext * 1.25);
+        state.maxHp += 15;
+        state.maxMp += 15;
+        state.hp = state.maxHp;
+        state.mp = state.maxMp;
+        showToast(`Level Up! Serkaya reached Lv. ${state.level} (+1 Skill Point)`);
+      }
+      updateHud();
+    }
+
+    function buySkill(key) {
+      if (state.sp <= 0) return;
+      state.sp--;
+      state.skills[key]++;
+      playSfx("firework");
+      updateHud();
+      renderModals();
+    }
+
+    function toggleEquip(id) {
+      const item = state.inventory.find(i => i.id === id);
+      if (!item || item.type !== "equip") return;
+      item.equipped = !item.equipped;
+      updateHud();
+      renderModals();
+    }
+
+    function updateHud() {
+      const { extraHp, extraMp } = getEquippedBonus();
+      const effMaxHp = 120 + (state.level - 1) * 15 + extraHp;
+      const effMaxMp = (state.className === "Clarity Weaver" ? 140 : 100) + (state.level - 1) * 15 + extraMp;
+      state.maxHp = effMaxHp;
+      state.maxMp = effMaxMp;
+      state.hp = Math.min(state.hp, state.maxHp);
+      state.mp = Math.min(state.mp, state.maxMp);
+
+      document.getElementById("hud-class-label").textContent = state.className;
+      document.getElementById("hud-level").textContent = `Lv. ${state.level}`;
+      document.getElementById("hud-sp").textContent = `SP: ${state.sp}`;
+      document.getElementById("hud-hp-text").textContent = `${Math.round(state.hp)} / ${state.maxHp}`;
+      document.getElementById("hud-mp-text").textContent = `${Math.round(state.mp)} / ${state.maxMp}`;
+      document.getElementById("hud-xp-text").textContent = `${state.xp} / ${state.xpToNext}`;
+
+      document.getElementById("hud-hp-bar").style.width = `${(state.hp / state.maxHp) * 100}%`;
+      document.getElementById("hud-mp-bar").style.width = `${(state.mp / state.maxMp) * 100}%`;
+      document.getElementById("hud-xp-bar").style.width = `${(state.xp / state.xpToNext) * 100}%`;
+
+      const activeBoss = nearestEnemy(22);
+      const bossHud = document.getElementById("boss-hud");
+      if (activeBoss) {
+        bossHud.classList.remove("hidden");
+        document.getElementById("boss-name").textContent = activeBoss.name;
+        document.getElementById("boss-phase").textContent = activeBoss.phaseLabel;
+        document.getElementById("boss-intent").textContent = `Intent: ${activeBoss.intent}`;
+        document.getElementById("boss-hp-bar").style.width = `${(activeBoss.hp / activeBoss.maxHp) * 100}%`;
+      } else {
+        bossHud.classList.add("hidden");
+      }
+    }
+
+    function renderModals() {
+      // Quests
+      document.getElementById("quest-list").innerHTML = state.quests.map(q => `
+        <div class="p-3 rounded-xl bg-slate-900/75 border ${q.done ? "border-emerald-400/60" : "border-slate-700"}">
+          <div class="flex justify-between font-bold">
+            <span class="${q.done ? "text-emerald-300" : "text-white"}">${q.done ? "✓ " : ""}${q.title}</span>
+            <span class="text-amber-300 text-xs">+${q.rewardXp} XP</span>
+          </div>
+          <p class="text-xs text-slate-300 mt-1">${q.desc}</p>
+        </div>
+      `).join("");
+
+      // Inventory
+      document.getElementById("inventory-list").innerHTML = state.inventory.map(item => `
+        <div class="p-3 rounded-xl bg-slate-900/75 border border-cyan-500/30 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-white">${item.name} ${item.qty ? `<span class="text-emerald-300 text-xs">×${item.qty}</span>` : ""}</div>
+            <div class="text-xs text-slate-300">${item.desc}</div>
+          </div>
+          ${item.type === "equip"
+            ? `<button onclick="toggleEquip('${item.id}')" class="btn-neon px-3 py-1 text-xs font-bold">${item.equipped ? "Equipped" : "Equip"}</button>`
+            : `<button onclick="useTonic(); renderModals();" class="btn-neon px-3 py-1 text-xs font-bold">Use</button>`}
+        </div>
+      `).join("");
+
+      // Skills
+      document.getElementById("skill-sp-label").textContent = `Available Skill Points: ${state.sp}`;
+      const skillMeta = [
+        { key: "comprehension", name: "Comprehension Mastery", desc: "+10% Brainstorm damage per rank." },
+        { key: "humilityAegis", name: "Humility Aegis", desc: "+20 Max HP & -3 enemy pride damage." },
+        { key: "resonanceBurst", name: "Resonance Burst", desc: "+22% Rainbow Clarity Beam damage." },
+        { key: "memoryLock", name: "Photographic Memory Lock", desc: "+20 Max Clarity MP per rank." }
+      ];
+      document.getElementById("skill-list").innerHTML = skillMeta.map(s => `
+        <div class="p-3 rounded-xl bg-slate-900/75 border border-fuchsia-500/30 flex flex-col justify-between gap-2">
+          <div>
+            <div class="font-bold text-fuchsia-200">${s.name} (Lv. ${state.skills[s.key]})</div>
+            <div class="text-xs text-slate-300">${s.desc}</div>
+          </div>
+          <button onclick="buySkill('${s.key}')" ${state.sp <= 0 ? "disabled" : ""} class="btn-neon py-1 text-xs font-bold disabled:opacity-40">Upgrade</button>
+        </div>
+      `).join("");
+
+      // Anatomy Codex
+      document.getElementById("anatomy-content").innerHTML = RIG_ANATOMY.map(r => `
+        <div class="p-3.5 rounded-xl bg-slate-900/80 border border-emerald-500/30">
+          <div class="font-bold text-emerald-300 text-sm">${r.part}</div>
+          <div class="text-[11px] text-cyan-300 mb-1">${r.bones}</div>
+          <p class="text-slate-300">${r.desc}</p>
+        </div>
+      `).join("");
+
+      // Chapters
+      document.getElementById("chapter-list").innerHTML = CHAPTERS.map(c => `
+        <div class="p-3.5 rounded-xl bg-slate-900/80 border border-violet-500/30 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-violet-200 text-sm">${c.title}</div>
+            <p class="text-slate-300 mt-0.5">${c.summary}</p>
+          </div>
+          <button onclick="teleportChapter(${c.id}, ${c.focusX}, ${c.focusZ}); closeModal('modal-chapters');" class="btn-neon px-3 py-1.5 text-xs font-bold shrink-0">Go</button>
+        </div>
+      `).join("");
+    }
+
+    function teleportChapter(id, x, z) {
+      state.chapter = id;
+      playerRig.root.position.set(x, 0, z + 4);
+      document.getElementById("hud-chapter").textContent = `Ch. ${id}`;
+      showToast(`Warped to Chapter ${id}`);
+    }
+
+    function drawRadar() {
+      const rc = document.getElementById("radar-canvas");
+      const rctx = rc.getContext("2d");
+      rctx.clearRect(0, 0, 96, 96);
+      rctx.strokeStyle = "rgba(0,245,160,0.35)";
+      rctx.beginPath();
+      rctx.arc(48, 48, 44, 0, Math.PI * 2);
+      rctx.stroke();
+
+      const scale = 1.65;
+      const px = playerRig.root.position.x;
+      const pz = playerRig.root.position.z;
+
+      npcs.forEach(n => {
+        rctx.fillStyle = "#ffbe3b";
+        rctx.beginPath();
+        rctx.arc(48 + (n.x - px) * scale, 48 + (n.z - pz) * scale, 3.2, 0, Math.PI * 2);
+        rctx.fill();
+      });
+
+      state.enemies.forEach(e => {
+        if (!e.alive) return;
+        const pos = e.rig.root.position;
+        rctx.fillStyle = "#ff4d8d";
+        rctx.beginPath();
+        rctx.arc(48 + (pos.x - px) * scale, 48 + (pos.z - pz) * scale, 3.8, 0, Math.PI * 2);
+        rctx.fill();
+      });
+
+      rctx.fillStyle = "#00f5a0";
+      rctx.beginPath();
+      rctx.arc(48, 48, 4.2, 0, Math.PI * 2);
+      rctx.fill();
+    }
+
+    // =========================================================================
+    // 6. INPUTS & MAIN ANIMATION LOOP
+    // =========================================================================
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      state.keys[k] = true;
+      if (k === "j") triggerPulse();
+      if (k === "k") triggerBeam();
+      if (k === " ") { e.preventDefault(); triggerDodge(); }
+      if (k === "q") useTonic();
+      if (k === "e") interactNearest();
+      if (k === "v") toggleCameraMode();
+    });
+
+    window.addEventListener("keyup", (e) => {
+      state.keys[e.key.toLowerCase()] = false;
+    });
+
+    const gameCanvas = document.getElementById("game-canvas");
+    gameCanvas.addEventListener("pointerdown", (e) => {
+      if (e.button === 0 && state.started) {
+        state.isDragging = true;
+        state.lastMouseX = e.clientX;
+        state.lastMouseY = e.clientY;
+        triggerPulse();
+      }
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!state.isDragging) return;
+      const dx = e.clientX - state.lastMouseX;
+      const dy = e.clientY - state.lastMouseY;
+      state.yaw -= dx * 0.006;
+      state.pitch = Math.max(0.12, Math.min(1.15, state.pitch + dy * 0.005));
+      state.lastMouseX = e.clientX;
+      state.lastMouseY = e.clientY;
+    });
+    window.addEventListener("pointerup", () => { state.isDragging = false; });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+      const elapsed = clock.getElapsedTime();
+
+      state.pulseCooldown = Math.max(0, state.pulseCooldown - dt);
+      state.beamCooldown = Math.max(0, state.beamCooldown - dt);
+      state.dodgeCooldown = Math.max(0, state.dodgeCooldown - dt);
+      state.dodgeTimer = Math.max(0, state.dodgeTimer - dt);
+      state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+      state.mp = Math.min(state.maxMp, state.mp + dt * (state.inventory.find(i => i.id === "tome")?.equipped ? 6.5 : 4.2));
+
+      // Movement
+      let moveX = 0, moveZ = 0;
+      if (state.started) {
+        if (state.keys["w"] || state.keys["arrowup"]) moveZ -= 1;
+        if (state.keys["s"] || state.keys["arrowdown"]) moveZ += 1;
+        if (state.keys["a"] || state.keys["arrowleft"]) moveX -= 1;
+        if (state.keys["d"] || state.keys["arrowright"]) moveX += 1;
+      }
+      const len = Math.hypot(moveX, moveZ);
+      const speedMult = state.dodgeTimer > 0 ? 22 : 8.5;
+      if (len > 0) {
+        moveX /= len; moveZ /= len;
+        const sinY = Math.sin(state.yaw);
+        const cosY = Math.cos(state.yaw);
+        const wx = moveX * cosY + moveZ * sinY;
+        const wz = -moveX * sinY + moveZ * cosY;
+        playerRig.root.position.x = Math.max(-36, Math.min(36, playerRig.root.position.x + wx * speedMult * dt));
+        playerRig.root.position.z = Math.max(-36, Math.min(36, playerRig.root.position.z + wz * speedMult * dt));
+        playerRig.root.rotation.y = Math.atan2(wx, wz);
+        if (Math.random() < 0.06) playSfx("step");
+      }
+
+      playerRig._attackBoost = Math.max(0, (playerRig._attackBoost || 0) - dt * 2.8);
+      animateRig(playerRig, elapsed, len > 0 ? 1 : 0.1, playerRig._attackBoost);
+
+      // Animate NPCs & Prompt
+      let nearAny = false;
+      npcs.forEach(n => {
+        animateRig(n.rig, elapsed, 0.05, 0);
+        if (Math.hypot(n.x - playerRig.root.position.x, n.z - playerRig.root.position.z) < 5.2) {
+          nearAny = true;
+        }
+      });
+      document.getElementById("interact-prompt").classList.toggle("hidden", !nearAny);
+
+      // Animate Enemies & Telegraphed Attacks
+      state.enemies.forEach(e => {
+        if (!e.alive) return;
+        animateRig(e.rig, elapsed, 0.35, 0.25);
+        const dist = e.rig.root.position.distanceTo(playerRig.root.position);
+        if (state.started && state.combatMode === "action" && dist < 15) {
+          e.attackTimer -= dt;
+          if (e.attackTimer <= 0) {
+            e.attackTimer = e.id === "megamorphosis" ? 3.5 : 4.2;
+            spawnShockwave(e.rig.root.position, 0xff4d8d, 6.5);
+            if (state.invulnTimer <= 0 && dist < 7.2) {
+              const dmg = Math.max(4, e.atk - state.skills.humilityAegis * 3);
+              state.hp = Math.max(0, state.hp - dmg);
+              playSfx("hit");
+              if (state.hp <= 0) {
+                state.hp = state.maxHp;
+                playerRig.root.position.set(0, 0, 6);
+                showToast("Revived by Brainstorm Humility!");
+              }
+            }
+          }
+        }
+      });
+
+      // Orbs
+      orbs.forEach(o => {
+        if (o.userData.collected) return;
+        o.rotation.y += dt * 1.8;
+        o.position.y = o.userData.baseY + Math.sin(elapsed * 3 + o.userData.phase) * 0.25;
+        if (o.position.distanceTo(playerRig.root.position) < 2.2) {
+          o.userData.collected = true;
+          o.visible = false;
+          gainXp(25);
+          state.mp = Math.min(state.maxMp, state.mp + 20);
+          playSfx("pulse");
+          showToast("Comprehension Orb absorbed! +25 XP");
+        }
+      });
+
+      // Shockwaves
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life -= dt * 1.8;
+        const s = 1 + (1 - sw.life) * sw.maxRadius;
+        sw.mesh.scale.set(s, s, 1);
+        sw.mesh.material.opacity = Math.max(0, sw.life);
+        if (sw.life <= 0) {
+          scene.remove(sw.mesh);
+          shockwaves.splice(i, 1);
+        }
+      }
+
+      // Camera
+      const pPos = playerRig.root.position;
+      if (state.cameraMode === "first") {
+        camera.position.set(pPos.x, pPos.y + 1.85, pPos.z);
+        camera.lookAt(
+          pPos.x + Math.sin(state.yaw) * 10,
+          pPos.y + 1.6 - (state.pitch - 0.36) * 5,
+          pPos.z - Math.cos(state.yaw) * 10
+        );
+      } else {
+        const dist = 9.5;
+        camera.position.set(
+          pPos.x + Math.sin(state.yaw) * dist,
+          pPos.y + 2.5 + state.pitch * 6.5,
+          pPos.z + Math.cos(state.yaw) * dist
+        );
+        camera.lookAt(pPos.x, pPos.y + 1.35, pPos.z);
+      }
+
+      drawRadar();
+      updateHud();
+      renderer.render(scene, camera);
+    }
+
+    initThreeWorld();
+    renderModals();
+    updateHud();
+    animate();
+  </script>
+</body>
+</html>
